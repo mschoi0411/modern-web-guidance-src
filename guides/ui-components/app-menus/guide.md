@@ -7,6 +7,8 @@ web-feature-ids:
   - anchor-positioning
   - focusgroup
   - has
+  - toggleevent-source
+  - abs-sign
 guides:
   - menu
 ---

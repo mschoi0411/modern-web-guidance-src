@@ -178,6 +178,35 @@ describe('validateMacros web-feature-ids coverage', () => {
     assert.deepStrictEqual(validate(body, ['light-dark', 'scrollbar-color', 'customizable-select', 'popover', 'temporal', 'accent-color', 'tmp-cross-origin-storage']), []);
   });
 
+  test('checks feature IDs inside the selected section of an included guide', () => {
+    const body = '{{ INCLUDE("../menu/guide.md#fallback-strategies") }}';
+    const guidePath = path.join(guidesDir, 'ui-components/app-menus/guide.md');
+    const declared = ['popover', 'invoker-commands', 'anchor-positioning', 'focusgroup', 'has'];
+    const errors = validateMacros(body, guidePath, { webFeatureIds: declared });
+    assert.strictEqual(errors.length, 2);
+    assert.ok(errors.some(error => error.includes('Feature "toggleevent-source" is missing')));
+    assert.ok(errors.some(error => error.includes('Feature "abs-sign" is missing')));
+  });
+
+  test('checks nested includes once and skips macros outside a selected section', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'macro-includes-'));
+    try {
+      fs.writeFileSync(path.join(dir, 'nested.md'), '{{ BASELINE_STATUS("popover") }}');
+      fs.writeFileSync(path.join(dir, 'included.md'), [
+        '## Selected',
+        '{{ INCLUDE("./nested.md") }}',
+        '{{ BASELINE_STATUS("popover") }}',
+        '## Other',
+        '{{ BASELINE_STATUS("anchor-positioning") }}',
+      ].join('\n\n'));
+      const errors = validateMacros('{{ INCLUDE("./included.md#selected") }}', path.join(dir, 'guide.md'), { webFeatureIds: [] });
+      assert.strictEqual(errors.length, 1);
+      assert.match(errors[0], /Feature "popover" is missing/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test('ignores commented-out macros, non-feature macros, and macros that already fail validation', () => {
     const body = [
       '{# {{ BASELINE_STATUS("scrollbar-color") }} #}',

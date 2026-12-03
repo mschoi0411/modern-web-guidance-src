@@ -212,21 +212,30 @@ function processMacros(
 export function validateMacros(content: string, filePath: string, options: MacroOptions = {}): string[] {
   const errors: string[] = [];
   const unlistedFeatures = new Map<string, string>(); // feature ID -> first macro referencing it
-  processMacros(content, (handler, args, match, name) => {
-    try {
-      handler(args, filePath, options);
-      const featureId = getMacroFeatureId(name, args);
-      if (featureId && options.webFeatureIds && !options.webFeatureIds.includes(featureId) && !unlistedFeatures.has(featureId)) {
-        unlistedFeatures.set(featureId, name);
+  const validateContent = (body: string, currentPath: string): void => {
+    processMacros(body, (handler, args, match, name) => {
+      try {
+        handler(args, currentPath, options);
+        const featureId = getMacroFeatureId(name, args);
+        if (featureId && options.webFeatureIds && !options.webFeatureIds.includes(featureId) && !unlistedFeatures.has(featureId)) {
+          unlistedFeatures.set(featureId, name);
+        }
+        if (name === 'INCLUDE' && options.webFeatureIds) {
+          const included = resolveInclude(args[0], currentPath);
+          if (included.content !== undefined && included.absolutePath) {
+            validateContent(maskComments(included.content), included.absolutePath);
+          }
+        }
+      } catch (err: any) {
+        if (err instanceof MacroError) {
+          errors.push(err.message);
+        } else {
+          errors.push(`Macro error in ${match}: ${err.message} (${currentPath})`);
+        }
       }
-    } catch (err: any) {
-      if (err instanceof MacroError) {
-        errors.push(err.message);
-      } else {
-        errors.push(`Macro error in ${match}: ${err.message} (${filePath})`);
-      }
-    }
-  });
+    });
+  };
+  validateContent(content, filePath);
   for (const [featureId, name] of unlistedFeatures) {
     errors.push(`Feature "${featureId}" is missing from "web-feature-ids" in frontmatter (referenced in ${name} macro in ${filePath}).`);
   }
